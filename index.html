@@ -7,7 +7,7 @@
          node tools/csp-hash.js
      otherwise the browser refuses the script and the app stays blank (tools/hooks/pre-commit checks this).
      connect-src names the Supabase project from config.js; both change together. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-YPgOVV4Z5A/frvtCv/lguKZeG5mEHPYXfZnYd0kXet4='; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://nqhzfommnfpxayjafits.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-xGNj5WHYHcixZ0JnsPj1beO4vVs8mqz/g5Ni2EwXhdI='; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://nqhzfommnfpxayjafits.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e0607e">
 <link rel="manifest" href="manifest.json">
@@ -302,7 +302,7 @@
 <div id="app">
   <div id="navTop" class="nav" hidden><span class="tri">▲</span><span class="name"></span></div>
   <header>
-    <div><h1 id="title">Stillen</h1><div class="version">Stillzeit · v39</div></div>
+    <div><h1 id="title">Stillen</h1><div class="version">Stillzeit · v40</div></div>
     <button id="menu" class="pill">⋯</button>
   </header>
   <div id="since"></div>
@@ -367,6 +367,7 @@
 <div id="sheet">
   <div class="panel">
     <div class="hint" id="stats"></div>
+    <button id="reloadApp" class="quiet">Neueste Version laden</button>
 
     <button id="installBtn" class="primary" hidden>Als App auf den Startbildschirm</button>
 
@@ -1760,7 +1761,31 @@
 
   // refresh "vor x min" once a minute, pull the family's changes, and after the phone wakes up
   setInterval(() => { render(); syncNow(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); syncButton(); render(); syncNow(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); syncButton(); render(); syncNow(); checkUpdate(); } });
+  // A phone keeps the app in memory for days, so it never reloads by itself. When it comes back to the front,
+  // look whether a newer version is online and load it, unless a dialog with typed input is open.
+  const MY_VERSION = (document.querySelector('.version') || {}).textContent || '';
+  let lastUpdateCheck = 0;
+  async function checkUpdate(force) {
+    if (location.protocol !== 'https:' && !force) return;
+    if (!force && Date.now() - lastUpdateCheck < 60000) return;
+    lastUpdateCheck = Date.now();
+    try {
+      const r = await fetch('./?update-check=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return false;
+      const m = (await r.text()).match(/Stillzeit · v\d+/);
+      if (!m || m[0] === MY_VERSION) return false;
+      const busy = ['edit', 'entry', 'ask'].some(id => $(id) && $(id).classList.contains('open'));
+      if (busy && !force) return false;
+      location.reload();
+      return true;
+    } catch (e) { return false; }
+  }
+  setTimeout(() => checkUpdate(), 3000);
+  $('reloadApp').addEventListener('click', async () => {
+    $('stats').textContent = 'Suche neue Version…';
+    if (!(await checkUpdate(true))) $('stats').textContent = 'Du hast schon die neueste Version (' + MY_VERSION.replace('Stillzeit · ', '') + ').';
+  });
   window.addEventListener('online', () => syncNow());
 
   // ---------- keep the screen on while the app is in front (released by the OS when another app comes up) ----------

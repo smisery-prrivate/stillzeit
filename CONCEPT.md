@@ -296,6 +296,10 @@ db = {
 - v39 (2026-11-29): „Anmeldung abgelaufen“ ohne Ausweg behoben: lehnt der Server die Verlängerung ab (400/401), zeigt
   die Familien-Karte „Neu anmelden (E-Mail)“ und schickt den Link an dieselbe Adresse; die Familie bleibt. Andere
   Serverfehler zählen nicht mehr als abgelaufen, der Abgleich versucht es einfach wieder.
+- v40 (2026-11-29): Updates kommen von selbst: die App blieb tagelang im Speicher und lud nie neu (Pat sah v38
+  trotz v39). Kommt sie nach vorne, fragt sie höchstens einmal pro Minute die Online-Version ab und lädt neu, wenn eine
+  neuere da ist und kein Eingabe-Fenster offen ist. Seiten fragt der Service Worker immer beim Server nach (kein
+  10-Minuten-Zwischenspeicher mehr). Menü: „Neueste Version laden“.
 
 ## Ideen (gewünscht, noch offen)
 - Sprachbedienung: "Stillen links", "Stopp" per Web Speech API (Android Chrome), wie in Braindump.
