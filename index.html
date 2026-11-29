@@ -7,7 +7,7 @@
          node tools/csp-hash.js
      otherwise the browser refuses the script and the app stays blank (tools/hooks/pre-commit checks this).
      connect-src names the Supabase project from config.js; both change together. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-jP5t+1/pIUhRqca3w0I/XQrBmHWbuzpPADDz/W1mLQk='; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://nqhzfommnfpxayjafits.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-YPgOVV4Z5A/frvtCv/lguKZeG5mEHPYXfZnYd0kXet4='; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://nqhzfommnfpxayjafits.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e0607e">
 <link rel="manifest" href="manifest.json">
@@ -302,7 +302,7 @@
 <div id="app">
   <div id="navTop" class="nav" hidden><span class="tri">▲</span><span class="name"></span></div>
   <header>
-    <div><h1 id="title">Stillen</h1><div class="version">Stillzeit · v38</div></div>
+    <div><h1 id="title">Stillen</h1><div class="version">Stillzeit · v39</div></div>
     <button id="menu" class="pill">⋯</button>
   </header>
   <div id="since"></div>
@@ -1315,6 +1315,7 @@
   let session = null;
   try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { session = null; }
   let syncTimer = null, syncing = false, syncState = '', syncMsg = '';
+  let authExpired = false, reloginMsg = '';   // the server no longer takes the refresh token: only a new sign-in link helps
   const jwtPayload = t => JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
   function adoptSession(d, u) {
     const p = jwtPayload(d.access_token);
@@ -1374,10 +1375,13 @@
         let stored = null;
         try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (err) { stored = null; }
         if (stored && stored.access_token !== session.access_token) { session = stored; return Date.now() / 1000 < session.expires_at - 60; }
-        setSyncState('error', 'Anmeldung abgelaufen. Bitte neu anmelden.');
+        // 400/401: the refresh token is gone for good. Anything else (server busy, 5xx) is tried again later.
+        if (r.status === 400 || r.status === 401) { authExpired = true; setSyncState('error', 'Anmeldung abgelaufen. Unten neu anmelden, die Familie bleibt.'); }
+        else setSyncState('error', 'Server antwortet gerade nicht (' + r.status + '). Versucht es gleich nochmal.');
         return false;
       }
       adoptSession(await r.json());
+      authExpired = false; reloginMsg = '';
       return true;
     } catch (e) { return false; }
   }
@@ -1611,9 +1615,19 @@
     const who = memberCount == null ? '' : memberCount === 1 ? 'Nur du bist verbunden. Lade deinen Partner ein.' : memberCount + ' Personen verbunden';
     box.innerHTML = '<div class="famcard' + (err ? ' err' : '') + '"><div class="ft">' + (err ? '⚠ Abgleich hakt' : off ? '⏸ Offline' : '✓ Familie verbunden') + '</div>' +
         '<div class="fs">' + (who ? who + '<br>' : '') + 'Gleicht sich von selbst ab · zuletzt ' + lastOkLabel() + (err && syncMsg ? '<br>' + escapeHtml(syncMsg) : '') + '</div></div>' +
-      '<button id="shareCode" class="primary">Partner einladen</button>' +
+      (authExpired ? '<button id="relogin" class="primary">Neu anmelden' + (session.email ? ' (' + escapeHtml(session.email) + ')' : '') + '</button><div class="hint" id="reloginHint">' + reloginMsg + '</div>' : '') +
+      '<button id="shareCode" class="' + (authExpired ? '' : 'primary') + '">Partner einladen</button>' +
       '<div class="hint">Oder den Code direkt eingeben lassen: <b>' + escapeHtml(familyCode || '…') + '</b></div>' +
       '<button id="leaveFam" class="quiet">Dieses Handy von der Familie trennen</button>';
+    if (authExpired) $('relogin').addEventListener('click', async () => {
+      // same account again: the returning link replaces the tokens without a question, the family stays
+      if (!session.email) { dropSession(); authExpired = false; renderSyncBox(); return; }
+      // kept in a variable: the card is redrawn on every sync attempt and must not lose the hint
+      const show = html => { reloginMsg = html; const h = $('reloginHint'); if (h) h.innerHTML = html; };
+      show('Schicke…');
+      const res = await sendMagicLink(session.email);
+      show(res.ok ? '<b>Mail an ' + escapeHtml(session.email) + ' ist unterwegs.</b> Öffne den Link darin auf diesem Handy. Danach gleicht es wieder ab.' : escapeHtml(res.msg));
+    });
     $('shareCode').addEventListener('click', async () => {
       if (!familyCode) return;
       const text = 'Komm in unsere Stillzeit-Familie: ' + inviteUrl() + '\n(Falls gefragt: Code ' + familyCode + ')';

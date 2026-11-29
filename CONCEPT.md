@@ -293,6 +293,9 @@ db = {
   die anderen Stoppuhren weiter den Durchschnitt.
 - v38 (2026-11-10): Stoppuhr-Knöpfe reagierten manchmal nicht: der Knopfinhalt wurde jede Sekunde ersetzt und
   verschluckte Tipps über den Sekundenwechsel. Texte werden jetzt an Ort und Stelle geändert, Knöpfe bleiben bei Sync stehen.
+- v39 (2026-11-29): „Anmeldung abgelaufen“ ohne Ausweg behoben: lehnt der Server die Verlängerung ab (400/401), zeigt
+  die Familien-Karte „Neu anmelden (E-Mail)“ und schickt den Link an dieselbe Adresse; die Familie bleibt. Andere
+  Serverfehler zählen nicht mehr als abgelaufen, der Abgleich versucht es einfach wieder.
 
 ## Ideen (gewünscht, noch offen)
 - Sprachbedienung: "Stillen links", "Stopp" per Web Speech API (Android Chrome), wie in Braindump.
