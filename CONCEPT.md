@@ -300,6 +300,12 @@ db = {
   trotz v39). Kommt sie nach vorne, fragt sie höchstens einmal pro Minute die Online-Version ab und lädt neu, wenn eine
   neuere da ist und kein Eingabe-Fenster offen ist. Seiten fragt der Service Worker immer beim Server nach (kein
   10-Minuten-Zwischenspeicher mehr). Menü: „Neueste Version laden“.
+- v42 (2026-12-21): Der Server liefert höchstens 1000 Zeilen pro Anfrage. Ein frisch angemeldetes Handy bekam die
+  ersten 1000 Einträge und hielt das für alles (Pat sah nur Einträge ab 28.11.). Der Pull läuft jetzt in Seiten
+  (Schlüssel updated_at, id) bis eine Seite kurz ist; jedes Gerät holt nach dem Update einmal alles neu (repull42).
+- v41 (2026-12-13): Einträge kamen beim Partner manchmal erst nach ~10 min an: wurde das Handy direkt nach dem Eintragen
+  gesperrt, fror Android die App ein, bevor der Upload (1,2 s Verzögerung) lief. Jetzt 0,3 s, und beim Verlassen der App
+  geht alles Offene sofort per keepalive-Anfrage hoch.
 
 ## Ideen (gewünscht, noch offen)
 - Sprachbedienung: "Stillen links", "Stopp" per Web Speech API (Android Chrome), wie in Braindump.
