@@ -301,6 +301,7 @@ db = {
   neuere da ist und kein Eingabe-Fenster offen ist. Seiten fragt der Service Worker immer beim Server nach (kein
   10-Minuten-Zwischenspeicher mehr). Menü: „Neueste Version laden“.
 - v42 (2026-12-21): Der Server liefert höchstens 1000 Zeilen pro Anfrage. Ein frisch angemeldetes Handy bekam die
+- v43 (2026-12-25): Die Anmeldung wird nur noch von einem Fenster zugleich erneuert, und jedes Fenster übernimmt vorher, was ein anderes inzwischen gespeichert hat. Ein Erneuerungs-Token gilt genau einmal; schickt ein liegen gebliebener Tab ein älteres, beendet der Server die Anmeldung für alle Fenster. Im Menü steht unter dem Familien-Kasten eine Diagnosezeile: seit wann der Speicher dieses Browsers besteht (ein frisches Datum auf einem lange genutzten Handy heißt: er wurde geleert), ob der Browser ihn vor automatischem Leeren schützt, und wann und mit welchem Grund der Server die Anmeldung zuletzt beendet hat.
   ersten 1000 Einträge und hielt das für alles (Pat sah nur Einträge ab 28.11.). Der Pull läuft jetzt in Seiten
   (Schlüssel updated_at, id) bis eine Seite kurz ist; jedes Gerät holt nach dem Update einmal alles neu (repull42).
 - v41 (2026-12-13): Einträge kamen beim Partner manchmal erst nach ~10 min an: wurde das Handy direkt nach dem Eintragen

@@ -7,7 +7,7 @@
          node tools/csp-hash.js
      otherwise the browser refuses the script and the app stays blank (tools/hooks/pre-commit checks this).
      connect-src names the Supabase project from config.js; both change together. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-y5Myhz6DvI31pyjEXh1gHhBONn+PcjKGpo3Z5asdEAw='; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://nqhzfommnfpxayjafits.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-AocEWRwOK+6HbBT183sXHVHEP1/cXn/7krrpV4tqkw4='; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://nqhzfommnfpxayjafits.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e0607e">
 <link rel="manifest" href="manifest.json">
@@ -302,7 +302,7 @@
 <div id="app">
   <div id="navTop" class="nav" hidden><span class="tri">▲</span><span class="name"></span></div>
   <header>
-    <div><h1 id="title">Stillen</h1><div class="version">Stillzeit · v42</div></div>
+    <div><h1 id="title">Stillen</h1><div class="version">Stillzeit · v43</div></div>
     <button id="menu" class="pill">⋯</button>
   </header>
   <div id="since"></div>
@@ -373,6 +373,7 @@
 
     <div class="sec">Familie &amp; Sync</div>
     <div id="syncBox"></div>
+    <div class="hint" id="diagLine"></div>
 
     <div class="sec">Anzeige</div>
     <div class="hint">Stillen kürzer als so viele Sekunden ausblenden (0 = alles zeigen). Die Einträge bleiben gespeichert.</div>
@@ -407,7 +408,7 @@
   const DB_KEY = 'stillzeit.db';
   const LEGACY_KEY = 'stillzeit.v1';
   const RUN_KEY = 'stillzeit.running';
-  const SESSION_KEY = 'stillzeit.session';
+  const SESSION_KEY = 'stillzeit.session', SINCE_KEY = 'stillzeit.since', AUTHEND_KEY = 'stillzeit.authEnd';
   const CFG = window.APP_CONFIG || {};
   const SYNC = CFG.supabaseUrl && CFG.supabaseKey ? { url: CFG.supabaseUrl, key: CFG.supabaseKey } : null;
   const $ = id => document.getElementById(id);
@@ -1364,27 +1365,63 @@
     adoptSession(t, u);
     return '';
   }
+  const storedSession = () => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (err) { return null; } };
+  const sessionFresh = () => !!session && Date.now() / 1000 < session.expires_at - 60;
+  // A refresh token works once. A window of this app (a tab left open, the installed app) that still holds an
+  // older one and sends it makes the server end the sign-in for every window. So: one refresh at a time across
+  // all windows of this browser, and each one first takes over what another window has stored meanwhile.
+  const refreshLock = fn => (navigator.locks && navigator.locks.request) ? navigator.locks.request('stillzeit-refresh', fn) : fn();
+  function noteAuthEnd(status, why) {
+    try {
+      const tag = String(session.refresh_token || '').slice(-6), old = JSON.parse(localStorage.getItem(AUTHEND_KEY) || 'null');
+      if (!old || old.tag !== tag) localStorage.setItem(AUTHEND_KEY, JSON.stringify({ at: Date.now(), why: (status + ' ' + why).trim().slice(0, 90), tag }));
+    } catch (err) {}
+    renderDiag();
+  }
   async function ensureSession() {
     if (!SYNC || !session) return false;
-    if (Date.now() / 1000 < session.expires_at - 60) return true;
-    try {
-      const r = await fetch(SYNC.url + '/auth/v1/token?grant_type=refresh_token', {
-        method: 'POST', headers: { apikey: SYNC.key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: session.refresh_token })
-      });
-      if (!r.ok) {
-        let stored = null;
-        try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (err) { stored = null; }
-        if (stored && stored.access_token !== session.access_token) { session = stored; return Date.now() / 1000 < session.expires_at - 60; }
-        // 400/401: the refresh token is gone for good. Anything else (server busy, 5xx) is tried again later.
-        if (r.status === 400 || r.status === 401) { authExpired = true; setSyncState('error', 'Anmeldung abgelaufen. Unten neu anmelden, die Familie bleibt.'); }
-        else setSyncState('error', 'Server antwortet gerade nicht (' + r.status + '). Versucht es gleich nochmal.');
-        return false;
-      }
-      adoptSession(await r.json());
-      authExpired = false; reloginMsg = '';
-      return true;
-    } catch (e) { return false; }
+    if (sessionFresh()) return true;
+    return refreshLock(async () => {
+      const st = storedSession();
+      if (st && st.refresh_token && session && st.access_token !== session.access_token) session = st;      // another window has refreshed meanwhile: its tokens are the current ones
+      if (!session) return false;
+      if (sessionFresh()) return true;
+      try {
+        const r = await fetch(SYNC.url + '/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST', headers: { apikey: SYNC.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: session.refresh_token })
+        });
+        if (!r.ok) {
+          let why = '';
+          try { const j = await r.json(); why = String(j.error_code || j.error_description || j.msg || j.error || ''); } catch (err) {}
+          const stored = storedSession();
+          if (stored && stored.access_token !== session.access_token) { session = stored; return sessionFresh(); }
+          // 400/401: the refresh token is gone for good. Anything else (server busy, 5xx) is tried again later.
+          if (r.status === 400 || r.status === 401) { authExpired = true; noteAuthEnd(r.status, why); setSyncState('error', 'Anmeldung abgelaufen. Unten neu anmelden, die Familie bleibt.'); }
+          else setSyncState('error', 'Server antwortet gerade nicht (' + r.status + '). Versucht es gleich nochmal.');
+          return false;
+        }
+        adoptSession(await r.json());
+        authExpired = false; reloginMsg = '';
+        return true;
+      } catch (e) { return false; }
+    });
+  }
+  // What this browser's storage can tell about itself, for the day the sync is gone again: since when the
+  // storage exists (a date of today on a long-used phone means it was emptied), whether the browser protects
+  // it against automatic clearing, and when and why the server last ended the sign-in.
+  let diagKept = null;
+  function renderDiag() {
+    const el = $('diagLine'); if (!el) return;
+    const dt = t => new Date(t).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+    let since = null, end = null;
+    try { since = JSON.parse(localStorage.getItem(SINCE_KEY) || 'null'); } catch (e) {}
+    try { end = JSON.parse(localStorage.getItem(AUTHEND_KEY) || 'null'); } catch (e) {}
+    const parts = [];
+    if (since && since.at) parts.push('Speicher dieses Browsers: ' + (since.had ? 'mindestens seit ' : 'neu angelegt am ') + dt(since.at));
+    if (diagKept != null) parts.push(diagKept ? 'vor automatischem Leeren geschützt' : 'nicht vor automatischem Leeren geschützt');
+    if (end && end.at) parts.push('letzte Abmeldung durch den Server: ' + dt(end.at) + ' (' + end.why + ')');
+    el.textContent = parts.join(' · ');
   }
   const restHeaders = extra => Object.assign({ apikey: SYNC.key, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, extra || {});
   const rpc = async (fn, args) => {
@@ -1566,6 +1603,7 @@
   }
   function renderSyncBox() {
     const box = $('syncBox');
+    renderDiag();
     if (!SYNC) { box.innerHTML = '<div class="hint">Teilen ist in dieser Version nicht eingerichtet.</div>'; return; }
     const pending = localStorage.getItem(PENDING_KEY);
 
@@ -1828,8 +1866,9 @@
   $('installBtn').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; $('installBtn').hidden = true; });
 
   // ---------- boot ----------
+  try { if (!localStorage.getItem(SINCE_KEY)) localStorage.setItem(SINCE_KEY, JSON.stringify({ at: Date.now(), had: !!(localStorage.getItem(DB_KEY) || localStorage.getItem(SESSION_KEY)) })); } catch (e) {}      // before anything else writes: was there something already?
   load();
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => { diagKept = !!ok; renderDiag(); }, () => {});
   // magic-link return: tokens arrive in the URL hash, never on the server. The address is cleaned at once;
   // whether the tokens are used is decided further down, in adoptLink.
   let linkTokens = null;
