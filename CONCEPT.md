@@ -307,6 +307,7 @@ db = {
 - v41 (2026-12-13): Einträge kamen beim Partner manchmal erst nach ~10 min an: wurde das Handy direkt nach dem Eintragen
   gesperrt, fror Android die App ein, bevor der Upload (1,2 s Verzögerung) lief. Jetzt 0,3 s, und beim Verlassen der App
   geht alles Offene sofort per keepalive-Anfrage hoch.
+- v45 (2027-01-01): Die Knöpfe „Links“ und „Rechts“ auf der Stillen-Seite sind kleiner (132 auf 112 px), auf Pats Wunsch.
 
 ## Ideen (gewünscht, noch offen)
 - Sprachbedienung: "Stillen links", "Stopp" per Web Speech API (Android Chrome), wie in Braindump.
